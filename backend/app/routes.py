@@ -21,6 +21,16 @@ async def create_short_url(
 
     await rate_limit(request)
 
+    # Check if URL already exists
+    existing_url = db.query(models.URL).filter(
+        models.URL.original_url == url_request.url
+    ).first()
+
+    if existing_url:
+        return {
+            "short_url": f"http://localhost:8000/{existing_url.short_code}"
+        }
+
     new_url = models.URL(
         original_url=url_request.url,
         expires_at=url_request.expires_at
@@ -38,7 +48,6 @@ async def create_short_url(
     return {
         "short_url": f"http://localhost:8000/{short_code}"
     }
-
 @router.get("/analytics/{short_code}")
 def get_analytics(short_code: str, db: Session = Depends(get_db)):
 
@@ -59,17 +68,29 @@ def redirect_url(short_code: str, db: Session = Depends(get_db)):
     cached_url = redis_client.get(short_code)
 
     if cached_url:
+
+        # still update click count in database
+        url = db.query(models.URL).filter(
+            models.URL.short_code == short_code
+        ).first()
+
+        if url:
+            url.clicks += 1
+            db.commit()
+
         return RedirectResponse(url=cached_url, status_code=302)
 
-    url = db.query(models.URL).filter(models.URL.short_code == short_code).first()
+    url = db.query(models.URL).filter(
+        models.URL.short_code == short_code
+    ).first()
 
     if not url:
         raise HTTPException(status_code=404, detail="URL not found")
-    if url.expires_at and url.expires_at < datetime.utcnow():
-        raise HTTPException(status_code=410, detail="Link expired")
-    
+
+    # store in redis
     redis_client.set(short_code, url.original_url)
 
+    # increase click count
     url.clicks += 1
     db.commit()
 

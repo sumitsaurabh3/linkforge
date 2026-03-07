@@ -1,4 +1,15 @@
+# Python
 venv/
 __pycache__/
+*.pyc
 *.db
+
+# Node
+node_modules/
+build/
+
+# environment
 .env
+
+# OS
+.DS_Store
